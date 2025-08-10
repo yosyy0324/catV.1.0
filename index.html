@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>タワーディフェンス風ゲーム</title>
+<style>
+  /* 背景 */
+  body {
+    margin: 0; padding: 0;
+    font-family: "Yu Gothic", "Meiryo", sans-serif;
+    background: linear-gradient(to top, #ffcc88, #ffaa33);
+    user-select: none;
+  }
+
+  /* 共通ボタン */
+  button {
+    font-size: 1.8rem;
+    padding: 1rem 2rem;
+    margin: 1rem auto;
+    display: block;
+    width: 90%;
+    max-width: 400px;
+    border-radius: 10px;
+    border: none;
+    background-color: #ff7700;
+    color: white;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+  }
+  button:disabled {
+    background-color: #cc5500;
+    cursor: not-allowed;
+  }
+  button:hover:not(:disabled) {
+    background-color: #ff9900;
+  }
+
+  /* 画面区切り */
+  #menuScreen, #teamScreen, #gachaScreen, #battleScreen {
+    padding: 1rem;
+    text-align: center;
+  }
+
+  /* バトルフィールド */
+  #battleField {
+    position: relative;
+    width: 800px;
+    height: 200px;
+    margin: 1rem auto;
+    background: linear-gradient(to right, #554433, #997744);
+    border: 2px solid #000;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  /* キャラクター */
+  .unit {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-weight: bold;
+    color: white;
+    white-space: nowrap;
+    text-shadow: 0 0 2px black;
+    user-select: none;
+  }
+  /* 味方見た目グレード */
+  .ally-grade-1 { background: #88cc88; box-shadow: 0 0 6px #44aa44; }
+  .ally-grade-2 { background: #66bbff; box-shadow: 0 0 8px #3399ff; }
+  .ally-grade-3 { background: #ffbb44; box-shadow: 0 0 8px #ffaa00; }
+  .ally-grade-4 { background: linear-gradient(45deg, #ff77aa, #ff44cc); box-shadow: 0 0 12px #ff33bb; }
+  .ally-grade-5 { background: linear-gradient(45deg, #ffff88, #ffee44); box-shadow: 0 0 14px #ffcc22; color: black; }
+
+  /* 敵見た目グレード */
+  .enemy-grade-1 { background: #cc6666; box-shadow: 0 0 6px #aa4444; }
+  .enemy-grade-2 { background: #bb5577; box-shadow: 0 0 8px #993366; }
+  .enemy-grade-3 { background: #aa33aa; box-shadow: 0 0 8px #880088; }
+  .enemy-grade-4 { background: linear-gradient(45deg, #aa11cc, #dd44ff); box-shadow: 0 0 12px #cc33ff; }
+  .enemy-grade-5 { background: linear-gradient(45deg, #ff44cc, #ff00ff); box-shadow: 0 0 14px #ff00ee; }
+
+  /* 城 */
+  #castleAlly, #castleEnemy {
+    position: absolute;
+    bottom: 10px;
+    width: 60px;
+    height: 80px;
+    border-radius: 10px;
+    box-shadow: inset 0 0 10px rgba(0,0,0,0.6);
+    font-weight: bold;
+    text-align: center;
+    color: white;
+    line-height: 80px;
+    user-select: none;
+  }
+  #castleAlly {
+    left: 10px;
+    background: linear-gradient(to bottom, #33bb33, #117711);
+    box-shadow: 0 0 20px #22cc22 inset;
+  }
+  #castleEnemy {
+    right: 10px;
+    background: linear-gradient(to bottom, #bb3333, #771111);
+    box-shadow: 0 0 20px #cc2222 inset;
+  }
+
+  /* キャラ名など小要素 */
+  .hpBar {
+    height: 6px;
+    background: #444;
+    border-radius: 3px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  .hpFill {
+    height: 100%;
+    background: #22cc22;
+  }
+  .ally .hpFill { background: #22cc22; }
+  .enemy .hpFill { background: #cc2222; }
+
+  /* デプロイボタン */
+  #deployButtons {
+    max-width: 800px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-around;
+  }
+  #deployButtons button {
+    width: 18%;
+    font-size: 1.3rem;
+    padding: 0.8rem 0;
+    border-radius: 10px;
+  }
+
+  /* 戻るボタン */
+  .backButton {
+    margin-top: 1rem;
+    background-color: #666;
+  }
+  .backButton:hover {
+    background-color: #888;
+  }
+</style>
+</head>
+<body>
+
+<!-- メニュー画面 -->
+<div id="menuScreen">
+  <h1>タワーディフェンス風ゲーム</h1>
+  <button id="btnBattle">戦闘</button>
+  <button id="btnTeam">編成</button>
+  <button id="btnGacha">ガチャ</button>
+  <div id="infoBar">チケット: <span id="ticketCount">0</span> | ステージ: <span id="stageNumber">1</span></div>
+</div>
+
+<!-- 編成画面 -->
+<div id="teamScreen" style="display:none;">
+  <h2>編成（最大4体）</h2>
+  <div id="ownedChars" style="display:flex; flex-wrap: wrap; justify-content:center; gap:10px;"></div>
+  <button class="backButton" id="backToMenuFromTeam">メニューに戻る</button>
+</div>
+
+<!-- ガチャ画面 -->
+<div id="gachaScreen" style="display:none;">
+  <h2>ガチャ</h2>
+  <button id="btnRollGacha">ガチャを回す（1チケット）</button>
+  <div id="gachaResult" style="margin-top:1rem; font-weight:bold;"></div>
+  <button class="backButton" id="backToMenuFromGacha">メニューに戻る</button>
+</div>
+
+<!-- 戦闘画面 -->
+<div id="battleScreen" style="display:none;">
+  <h2>ステージ <span id="battleStageNumber">1</span></h2>
+  <div id="castleHP">自陣城HP: <span id="allyCastleHP">10</span> | 敵陣城HP: <span id="enemyCastleHP">10</span></div>
+  <div id="battleField">
+    <div id="castleAlly">城</div>
+    <div id="castleEnemy">城</div>
+  </div>
+  <div id="deployButtons"></div>
+  <button class="backButton" id="backToMenuFromBattle">メニューに戻る</button>
+</div>
+
+<script>
+(() => {
+  // ========== ゲームデータ ==========
+  const MAX_TEAM_SIZE = 4;
+
+  const stages = [
+    { id:1, enemies:["A","B"], counts:[5,5], rewardTickets:1 },
+    { id:2, enemies:["B","C","D"], counts:[4,4,4], rewardTickets:1 },
+    { id:3, enemies:["C","D","E"], counts:[4,4,4], rewardTickets:1 },
+    { id:4, enemies:["E","F","G"], counts:[5,5,5], rewardTickets:1 },
+    { id:5, enemies:["E","F","G","H"], counts:[6,6,6,1], rewardTickets:1 },
+  ];
+
+  // 敵キャラ情報
+  const enemyChars = {
+    A: { name:"スライム", strength:1, hp:3, speed:0.6, attack:1, cooldown:4000, grade:1 },
+    B: { name:"ゴブリン", strength:2, hp:5, speed:0.5, attack:2, cooldown:4500, grade:2 },
+    C: { name:"オーク", strength:3, hp:7, speed:0.45, attack:3, cooldown:5000, grade:3 },
+    D: { name:"トロール", strength:4, hp:10, speed:0.4, attack:4, cooldown:5500, grade:4 },
+    E: { name:"ドラゴン", strength:5, hp:15, speed:0.35, attack:5, cooldown:6000, grade:5 },
+    F: { name:"デーモン", strength:6, hp:20, speed:0.3, attack:6, cooldown:6500, grade:5 },
+    G: { name:"ネクロマンサー", strength:7, hp:25, speed:0.25, attack:7, cooldown:7000, grade:5 },
+    H: { name:"魔王ゼルガ", strength:10, hp:50, speed:0.2, attack:15, cooldown:8000, grade:5 },
+  };
+
+  // 味方キャラ情報（初期所持とガチャ排出）
+  const allyChars = [
+    { id:1, name:"勇者リュウ", strength:1, hp:8, speed:1.0, attack:2, cooldown:4000, grade:1, group:1, obtained:true },
+    { id:2, name:"聖剣のナオミ", strength:2, hp:10, speed:1.1, attack:3, cooldown:8000, grade:2, group:1, obtained:false },
+    { id:3, name:"炎のランス", strength:3, hp:12, speed:1.2, attack:4, cooldown:12000, grade:3, group:1, obtained:false },
+    { id:4, name:"氷刃のセリカ", strength:4, hp:14, speed:1.3, attack:5, cooldown:20000, grade:4, group:1, obtained:false },
+
+    { id:5, name:"守護ゴーレム", strength:1, hp:15, speed:0.7, attack:1, cooldown:4000, grade:1, group:2, obtained:true },
+    { id:6, name:"鋼鉄のバリス", strength:2, hp:18, speed:0.75, attack:2, cooldown:8000, grade:2, group:2, obtained:false },
+    { id:7, name:"巨岩のヴァルド", strength:3, hp:22, speed:0.8, attack:3, cooldown:12000, grade:3, group:2, obtained:false },
+    { id:8, name:"堅牢のガルド", strength:4, hp:26, speed:0.85, attack:4, cooldown:20000, grade:4, group:2, obtained:false },
+
+    { id:9, name:"疾風のアサシン", strength:2, hp:7, speed:1.6, attack:3, cooldown:8000, grade:3, group:3, obtained:false },
+    { id:10, name:"影のリーパー", strength:3, hp:9, speed:1.7, attack:4, cooldown:12000, grade:4, group:3, obtained:false },
+    { id:11, name:"雷撃のフェンリル", strength:4, hp:11, speed:1.8, attack:5, cooldown:20000, grade:5, group:3, obtained:false },
+
+    { id:12, name:"伝説の剣聖アーク", strength:10, hp:30, speed:1.9, attack:10, cooldown:20000, grade:5, group:4, obtained:false },
+  ];
+
+  // ========== ゲーム状態 ==========
+  let currentStage = 1;
+  let ticketCount = 0;
+  let ownedChars = allyChars.filter(c=>c.obtained);
+  let team = ownedChars.slice(0, MAX_TEAM_SIZE);
+  let battleInterval = null;
+
+  // 味方出撃クールタイム管理
+  let deployCooldowns = [0,0,0,0]; // indexはteam内のキャラ順
+
+  // 戦闘状態
+  let battleState = {
+    allyCastleHP:10,
+    enemyCastleHP:10,
+    allies:[],
+    enemies:[],
+    enemySpawnIndex:0,
+    enemySpawnTimer:0,
+    enemySpawnOrder: [],
+    gameRunning:false,
+  };
+
+  // 画面要素
+  const menuScreen = document.getElementById("menuScreen");
+  const teamScreen = document.getElementById("teamScreen");
+  const gachaScreen = document.getElementById("gachaScreen");
+  const battleScreen = document.getElementById("battleScreen");
+  const infoTicket = document.getElementById("ticketCount");
+  const infoStage = document.getElementById("stageNumber");
+  const battleStageNum = document.getElementById("battleStageNumber");
+  const allyCastleHPSpan = document.getElementById("allyCastleHP");
+  const enemyCastleHPSpan = document.getElementById("enemyCastleHP");
+  const battleField = document.getElementById("battleField");
+  const deployButtonsDiv = document.getElementById("deployButtons");
+  const ownedCharsDiv = document.getElementById("ownedChars");
+  const gachaResultDiv = document.getElementById("gachaResult");
+
+  // ボタン
+  const btnBattle = document.getElementById("btnBattle");
+  const btnTeam = document.getElementById("btnTeam");
+  const btnGacha = document.getElementById("btnGacha");
+  const btnRollGacha = document.getElementById("btnRollGacha");
+  const backToMenuFromTeam = document.getElementById("backToMenuFromTeam");
+  const backToMenuFromGacha = document.getElementById("backToMenuFromGacha");
+  const backToMenuFromBattle = document.getElementById("backToMenuFromBattle");
+
+  // ========== ヘルパー ==========
+  function showScreen(screen) {
+    [menuScreen, teamScreen, gachaScreen, battleScreen].forEach(s=>s.style.display="none");
+    screen.style.display = "block";
+  }
+
+  function updateInfo() {
+    infoStage.textContent = currentStage;
+    infoTicket.textContent = ticketCount;
+  }
+
+  // キャラ見た目CSS決定（強さ＝gradeで）
+  function getAllyClass(grade) {
+    if (grade <= 1) return "ally-grade-1";
+    if (grade === 2) return "ally-grade-2";
+    if (grade === 3) return "ally-grade-3";
+    if (grade === 4) return "ally-grade-4";
+    return "ally-grade-5";
+  }
+  function getEnemyClass(grade) {
+    if (grade <= 1) return "enemy-grade-1";
+    if (grade === 2) return "enemy-grade-2";
+    if (grade === 3) return "enemy-grade-3";
+    if (grade === 4) return "enemy-grade-4";
+    return "enemy-grade-5";
+  }
+
+  // ========== 編成画面 ==========
+  function refreshTeamScreen() {
+    ownedCharsDiv.innerHTML = "";
+    ownedChars.forEach(c=>{
+      const charDiv = document.createElement("div");
+      charDiv.textContent = c.name + (team.includes(c) ? " ★" : "");
+      charDiv.style.cursor = "pointer";
+      charDiv.style.padding = "8px";
+      charDiv.style.border = "2px solid "+(team.includes(c) ? "#ffaa00" : "#666");
+      charDiv.style.borderRadius = "8px";
+      charDiv.style.margin = "4px";
+      charDiv.style.flex = "1 0 40%";
+      charDiv.style.backgroundColor = team.includes(c) ? "#ffffcc" : "#eee";
+
+      charDiv.onclick = () => {
+        if (team.includes(c)) {
+          // 編成から外す
+          team = team.filter(tc=>tc !== c);
+        } else {
+          // 4体まで編成可能
+          if (team.length < MAX_TEAM_SIZE) {
+            team.push(c);
+          } else {
+            alert("編成は4体までです。");
+            return;
+          }
+        }
+        refreshTeamScreen();
+      };
+
+      ownedCharsDiv.appendChild(charDiv);
+    });
+  }
+
+  backToMenuFromTeam.onclick = () => {
+    showScreen(menuScreen);
+    updateInfo();
+  };
+
+  // ========== ガチャ画面 ==========
+  btnRollGacha.onclick = () => {
+    if (ticketCount < 1) {
+      alert("チケットが足りません！");
+      return;
+    }
+    ticketCount--;
+    updateInfo();
+
+    // ガチャ排出確率(弱い方が出やすい)
+    const rarityPool = allyChars.filter(c=>!c.obtained);
+    if (rarityPool.length === 0) {
+      gachaResultDiv.textContent = "全キャラ入手済みです！";
+      return;
+    }
+    // 単純に重みなしランダム
+    const picked = rarityPool[Math.floor(Math.random()*rarityPool.length)];
+    picked.obtained = true;
+    ownedChars.push(picked);
+    gachaResultDiv.textContent = `「${picked.name}」を入手！`;
+    refreshTeamScreen();
+  };
+
+  backToMenuFromGacha.onclick = () => {
+    gachaResultDiv.textContent = "";
+    showScreen(menuScreen);
+    updateInfo();
+  };
+
+  // ========== 戦闘画面 ==========
+  btnBattle.onclick = () => {
+    if (team.length === 0) {
+      alert("編成にキャラを入れてください！");
+      return;
+    }
+    startBattle(currentStage);
+  };
+
+  backToMenuFromBattle.onclick = () => {
+    stopBattle();
+    showScreen(menuScreen);
+    updateInfo();
+  };
+
+  // ========== 戦闘ロジック ==========
+
+  // 敵出現順をステージ情報から作成
+  function makeEnemySpawnOrder(stageNum) {
+    const stage = stages.find(s => s.id === stageNum);
+    if (!stage) return [];
+    let order = [];
+    for(let i=0; i < stage.enemies.length; i++) {
+      const eType = stage.enemies[i];
+      const count = stage.counts[i];
+      for(let j=0; j<count; j++) order.push(eType);
+    }
+    // 敵の出現をランダム並び替え
+    for (let i=order.length-1; i>0; i--) {
+      const r = Math.floor(Math.random()*(i+1));
+      [order[i], order[r]] = [order[r], order[i]];
+    }
+    return order;
+  }
+
+  // 1秒ごとに使う簡易タイマー
+  function now() { return Date.now(); }
+
+  // キャラクタークラス
+  class Unit {
+    constructor(char, side) {
+      this.char = char;
+      this.side = side; // "ally" or "enemy"
+      this.hp = char.hp;
+      this.x = (side === "ally") ? 80 : 720; // 初期位置
+      this.speed = char.speed * (side === "ally" ? 1 : -1);
+      this.attackCooldown = 0;
+      this.element = document.createElement("div");
+      this.element.className = `unit ${side} ${side === "ally" ? getAllyClass(char.grade) : getEnemyClass(char.grade)}`;
+      this.element.textContent = char.name;
+      this.updatePosition();
+      battleField.appendChild(this.element);
+    }
+    updatePosition() {
+      this.element.style.left = `${this.x}px`;
+    }
+    move(delta) {
+      this.x += this.speed * delta;
+      // 画面外は範囲制限
+      if (this.side === "ally" && this.x > 720) this.x = 720;
+      if (this.side === "enemy" && this.x < 80) this.x = 80;
+      this.updatePosition();
+    }
+    takeDamage(dmg) {
+      this.hp -= dmg;
+      if (this.hp < 0) this.hp = 0;
+    }
+    isDead() {
+      return this.hp <= 0;
+    }
+    remove() {
+      if(this.element.parentNode) this.element.parentNode.removeChild(this.element);
+    }
+  }
+
+  // 城クラス
+  class Castle {
+    constructor(side) {
+      this.side = side; // "ally" or "enemy"
+      this.hp = 10;
+      this.element = document.getElementById(side === "ally" ? "castleAlly" : "castleEnemy");
+    }
+    takeDamage(dmg) {
+      this.hp -= dmg;
+      if (this.hp < 0) this.hp = 0;
+      this.updateUI();
+    }
+    updateUI() {
+      if(this.side === "ally") allyCastleHPSpan.textContent = this.hp;
+      else enemyCastleHPSpan.textContent = this.hp;
+    }
+    isDestroyed() {
+      return this.hp <= 0;
+    }
+  }
+
+  // 戦闘開始
+  function startBattle(stageNum) {
+    showScreen(battleScreen);
+    battleStageNum.textContent = stageNum;
+
+    // 初期化
+    battleState.allyCastleHP = 10;
+    battleState.enemyCastleHP = 10;
+    allyCastle = new Castle("ally");
+    enemyCastle = new Castle("enemy");
+    allyCastle.hp = battleState.allyCastleHP;
+    enemyCastle.hp = battleState.enemyCastleHP;
+    allyCastle.updateUI();
+    enemyCastle.updateUI();
+
+    // 味方・敵配列初期化
+    battleState.allies.forEach(u=>u.remove());
+    battleState.enemies.forEach(u=>u.remove());
+    battleState.allies = [];
+    battleState.enemies = [];
+
+    // 敵出現順
+    battleState.enemySpawnOrder = makeEnemySpawnOrder(stageNum);
+    battleState.enemySpawnIndex = 0;
+    battleState.enemySpawnTimer = 0;
+
+    battleState.gameRunning = true;
+
+    // 味方の出撃クール初期化
+    deployCooldowns = team.map(_=>0);
+
+    // デプロイボタン作成
+    deployButtonsDiv.innerHTML = "";
+    team.forEach((c,i)=>{
+      const btn = document.createElement("button");
+      btn.textContent = c.name;
+      btn.disabled = false;
+      btn.onclick = () => {
+        if (deployCooldowns[i] > now()) {
+          alert("クールタイム中です");
+          return;
+        }
+        deployUnit(i);
+        deployCooldowns[i] = now() + c.cooldown;
+        btn.disabled = true;
+        setTimeout(()=>{ btn.disabled = false; }, c.cooldown);
+      };
+      deployButtonsDiv.appendChild(btn);
+    });
+
+    // メインループ開始
+    if(battleInterval) clearInterval(battleInterval);
+    let lastTime = now();
+    battleInterval = setInterval(() => {
+      const currentTime = now();
+      const delta = (currentTime - lastTime)/1000; // 秒
+      lastTime = currentTime;
+      updateBattle(delta);
+    }, 30);
+  }
+
+  // 戦闘終了
+  function stopBattle() {
+    battleState.gameRunning = false;
+    if(battleInterval) {
+      clearInterval(battleInterval);
+      battleInterval = null;
+    }
+    // 画面クリア
+    battleState.allies.forEach(u=>u.remove());
+    battleState.enemies.forEach(u=>u.remove());
+    battleState.allies = [];
+    battleState.enemies = [];
+    deployButtonsDiv.innerHTML = "";
+  }
+
+  // 味方出撃
+  function deployUnit(index) {
+    const char = team[index];
+    if(!char) return;
+    const unit = new Unit(char, "ally");
+    battleState.allies.push(unit);
+  }
+
+  // 敵出現処理（画面内に一定時間ごとにスポーン）
+  function spawnEnemy() {
+    if (battleState.enemySpawnIndex >= battleState.enemySpawnOrder.length) return;
+    const enemyType = battleState.enemySpawnOrder[battleState.enemySpawnIndex];
+    const char = enemyChars[enemyType];
+    if (!char) return;
+    const unit = new Unit(char, "enemy");
+    battleState.enemies.push(unit);
+    battleState.enemySpawnIndex++;
+  }
+
+  // 戦闘アップデート（毎フレーム）
+  function updateBattle(delta) {
+    if(!battleState.gameRunning) return;
+
+    // 敵出現タイミング調整（10秒に1体程度）
+    battleState.enemySpawnTimer += delta;
+    if(battleState.enemySpawnTimer > 10 && battleState.enemySpawnIndex < battleState.enemySpawnOrder.length) {
+      spawnEnemy();
+      battleState.enemySpawnTimer = 0;
+    }
+
+    // 移動・戦闘判定
+    // 味方ユニットは右方向（x増加）、敵ユニットは左方向（x減少）
+    // すれ違わず、敵と味方がぶつかったら攻撃開始
+
+    // すべての味方ユニット移動
+    battleState.allies.forEach(ally => {
+      if(ally.isDead()) return;
+      // 敵が前にいれば攻撃開始（距離20px以内）
+      const frontEnemy = battleState.enemies.find(enemy => !enemy.isDead() && (enemy.x - ally.x) <= 20 && (enemy.x - ally.x) >= 0);
+      if(frontEnemy) {
+        // 攻撃クールチェック
+        if(ally.attackCooldown <= 0) {
+          frontEnemy.takeDamage(ally.char.attack);
+          ally.attackCooldown = ally.char.cooldown;
+          // 攻撃時アニメなど後で追加可
+          if(frontEnemy.isDead()) {
+            frontEnemy.remove();
+          }
+        }
+      } else {
+        // 敵がいなければ城に向かう
+        if(ally.x < 720) {
+          ally.move(delta);
+        } else {
+          // 城攻撃（消えない仕様）
+          if(ally.attackCooldown <= 0) {
+            enemyCastle.takeDamage(ally.char.attack);
+            ally.attackCooldown = ally.char.cooldown;
+          }
+        }
+      }
+      // クールタイム減算
+      if(ally.attackCooldown > 0) {
+        ally.attackCooldown -= delta*1000;
+      }
+    });
+
+    // 敵ユニット移動・攻撃
+    battleState.enemies.forEach(enemy => {
+      if(enemy.isDead()) return;
+      // 味方が前にいれば攻撃開始（距離20px以内）
+      const frontAlly = battleState.allies.find(ally => !ally.isDead() && (enemy.x - ally.x) <= 20 && (enemy.x - ally.x) >= 0);
+      if(frontAlly) {
+        if(enemy.attackCooldown <= 0) {
+          frontAlly.takeDamage(enemy.char.attack);
+          enemy.attackCooldown = enemy.char.cooldown;
+          if(frontAlly.isDead()) {
+            frontAlly.remove();
+          }
+        }
+      } else {
+        // 味方がいなければ城に向かう
+        if(enemy.x > 80) {
+          enemy.move(delta);
+        } else {
+          if(enemy.attackCooldown <= 0) {
+            allyCastle.takeDamage(enemy.char.attack);
+            enemy.attackCooldown = enemy.char.cooldown;
+          }
+        }
+      }
+      if(enemy.attackCooldown > 0) {
+        enemy.attackCooldown -= delta*1000;
+      }
+    });
+
+    // 死亡ユニット配列から削除
+    battleState.allies = battleState.allies.filter(u => !u.isDead());
+    battleState.enemies = battleState.enemies.filter(u => !u.isDead());
+
+    // 勝敗判定
+    if (allyCastle.isDestroyed()) {
+      alert("城が破壊されました。ゲームオーバー！");
+      stopBattle();
+      showScreen(menuScreen);
+      return;
+    }
+    if (enemyCastle.isDestroyed()) {
+      alert("敵の城を攻略しました！次のステージへ。");
+      currentStage++;
+      ticketCount++;
+      updateInfo();
+      stopBattle();
+      showScreen(menuScreen);
+      return;
+    }
+  }
+
+  // 初期化
+  function init() {
+    updateInfo();
+    refreshTeamScreen();
+    showScreen(menuScreen);
+  }
+  init();
+
+  // 画面遷移ボタン
+  btnTeam.onclick = () => { refreshTeamScreen(); showScreen(teamScreen); };
+  btnGacha.onclick = () => { showScreen(gachaScreen); };
+  btnBattle.onclick = () => { 
+    if(team.length === 0){
+      alert("編成にキャラを4体以上入れてください。");
+      return;
+    }
+    startBattle(currentStage); 
+  };
+
+})();
+</script>
+
+</body>
+</html>
